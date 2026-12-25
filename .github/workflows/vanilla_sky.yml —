@@ -1,0 +1,76 @@
+name: Vanilla Sky Reservations
+
+on:
+  schedule:
+    - cron: '30 * * * *'
+  workflow_dispatch:
+    inputs:
+      pax:
+        description: 'Пассажиров'
+        required: false
+        default: '1'
+      days_ahead:
+        description: 'Дней вперёд'
+        required: false
+        default: '14'
+      always_notify:
+        description: 'Слать отчёт без мест (true/false)'
+        required: false
+        default: 'false'
+
+jobs:
+  check_reservations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-pw-chromium-${{ hashFiles('**/requirements*.txt') }}
+          restore-keys: |
+            ${{ runner.os }}-pw-chromium-
+
+      - name: Restore bot state
+        uses: actions/cache@v4
+        with:
+          path: .state_vanilla
+          key: vanilla-state-${{ github.ref }}-${{ github.run_number }}
+          restore-keys: |
+            vanilla-state-${{ github.ref }}-
+            vanilla-state-
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install playwright requests
+          playwright install chromium
+          playwright install-deps chromium
+
+      - name: Run reservations check
+        env:
+          VS_BOT_TOKEN: ${{ secrets.VS_BOT_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          VS_CHAT_ID: ${{ secrets.VS_CHAT_ID }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          VS_URL: ${{ vars.VS_URL }}
+          VS_PAX: ${{ inputs.pax }}
+          VS_DAYS: ${{ inputs.days_ahead }}
+          VS_ALWAYS_NOTIFY: ${{ inputs.always_notify }}
+        run: python vs_check_reservations.py
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vs-artifacts
+          path: vs_artifacts/
+          if-no-files-found: ignore

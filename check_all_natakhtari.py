@@ -160,13 +160,7 @@ def main() -> None:
         if total_found > 0:
             for dest, items in found.items():
                 if items:
-                    lines.append(f"<b>→ {dest}:</b>")
-                    for item in items:
-                        lines.append(f"  • {item}")
-                    lines.append("")
-        else:
-            lines.append(f"На ближайшие {DAYS_AHEAD} дней билетов из Натахтари не найдено.")
-
+                    
         if errors:
             lines.append(f"⚠️ Ошибок: {errors}")
 

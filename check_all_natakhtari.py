@@ -3,14 +3,12 @@ import re
 from datetime import date, timedelta
 
 import requests
-from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeoutError
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright
 
 # ================== НАСТРОЙКИ ==================
 DESTINATIONS = ["Mestia", "Batumi", "Ambrolauri"]
+ORIGIN = "Natakhtari"
 
-# Какие даты проверять: по умолчанию ближайшие 14 дней от сегодня
-# Чтобы задать конкретные даты (например, февраль), замените строку ниже на:
-# DATES_TO_CHECK = [date(2027, 2, d) for d in range(1, 29)]
 START_DATE = date.today()
 DAYS_AHEAD = 14
 DATES_TO_CHECK = [START_DATE + timedelta(days=i) for i in range(DAYS_AHEAD)]
@@ -20,19 +18,22 @@ SEARCH_URL = "https://ticket.vanillasky.ge/en/tickets"
 BOT_TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
 CHAT_ID = os.environ["TELEGRAM_CHAT_ID"]
 ALWAYS_NOTIFY = os.environ.get("ALWAYS_NOTIFY", "false").lower() == "true"
+NOTIFY_ON_ERRORS = os.environ.get("NOTIFY_ON_ERRORS", "true").lower() == "true"
 # ===============================================
 
 
 def send_telegram(text: str) -> None:
     url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
-    payload = {
-        "chat_id": CHAT_ID,
-        "text": text,
-        "parse_mode": "HTML",
-        "disable_web_page_preview": True,
-    }
-    resp = requests.post(url, json=payload, timeout=20)
-    resp.raise_for_status()
+    for i in range(0, len(text), 3900):
+        chunk = text[i : i + 3900]
+        payload = {
+            "chat_id": CHAT_ID,
+            "text": chunk,
+            "parse_mode": "HTML",
+            "disable_web_page_preview": True,
+        }
+        resp = requests.post(url, json=payload, timeout=20)
+        resp.raise_for_status()
 
 
 def select_city(page, select_index: int, city_name: str) -> None:
@@ -126,8 +127,14 @@ def check_one_way(page, origin: str, destination: str, target_date: date) -> dic
 
 
 def main() -> None:
+    print(
+        f"Checking {len(DATES_TO_CHECK)} dates: "
+        f"{DATES_TO_CHECK[0]} .. {DATES_TO_CHECK[-1]} for {ORIGIN}"
+    )
+
     found = {dest: [] for dest in DESTINATIONS}
     errors = 0
+    error_samples = []
 
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
@@ -144,25 +151,40 @@ def main() -> None:
         for dest in DESTINATIONS:
             for d in DATES_TO_CHECK:
                 try:
-                    res = check_one_way(page, "Natakhtari", dest, d)
+                    res = check_one_way(page, ORIGIN, dest, d)
                     if res["available"]:
                         found[dest].append(f"{d.strftime('%d.%m')} ({res['details']})")
                 except Exception as e:
                     errors += 1
-                    print(f"ERROR Natakhtari->{dest} {d}: {e}")
+                    msg = f"{ORIGIN}->{dest} {d}: {e}"
+                    print(f"ERROR {msg}")
+                    if len(error_samples) < 5:
+                        error_samples.append(msg)
 
         browser.close()
 
     total_found = sum(len(v) for v in found.values())
+    should_notify = total_found > 0 or ALWAYS_NOTIFY or (NOTIFY_ON_ERRORS and errors > 0)
 
-    if total_found > 0 or ALWAYS_NOTIFY:
-        lines = ["🛫 <b>Vanilla Sky: все рейсы из Натахтари</b>\n"]
+    if should_notify:
+        lines = [
+            f"🛫 <b>Vanilla Sky: все рейсы из {ORIGIN}</b>",
+            f"Период: {DATES_TO_CHECK[0].strftime('%d.%m')} — {DATES_TO_CHECK[-1].strftime('%d.%m')} ({DAYS_AHEAD} дн.)\n",
+        ]
         if total_found > 0:
             for dest, items in found.items():
                 if items:
-                    
+                    lines.append(f"<b>→ {dest}:</b>")
+                    for item in items:
+                        lines.append(f"  • {item}")
+                    lines.append("")
+        else:
+            lines.append(f"На ближайшие {DAYS_AHEAD} дней билетов из Натахтари не найдено.")
+
         if errors:
             lines.append(f"⚠️ Ошибок: {errors}")
+            for sample in error_samples:
+                lines.append(f"• <code>{sample}</code>")
 
         lines.append(f'<a href="{SEARCH_URL}">Открыть Vanilla Sky</a>')
         send_telegram("\n".join(lines))

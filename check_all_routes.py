@@ -3,13 +3,9 @@
 Статусы: yes (есть рейс), no (нет билетов), unknown (проверить не удалось).
 Скрипт только проверяет наличие, ничего не бронирует и не покупает.
 """
-import html
+import 
 import os
-import re
-from collections import Counter
-from datetime import date, datetime, timedelta, timezone
-from pathlib import Path
-
+import 
 import requests
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import sync_playwright

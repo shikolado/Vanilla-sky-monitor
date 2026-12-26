@@ -1,4 +1,16 @@
-os
+"""Быстрая проверка билетов Vanilla Sky из Натахтари и обратно (без браузера).
+
+1. Берёт у сайта список дат с рейсами по каждому маршруту.
+2. Каждую дату подтверждает формой поиска на PASSENGERS взрослых.
+3. Пишет в Telegram только о НОВЫХ датах.
+Ничего не бронирует и не покупает.
+
+Разовый запуск:  python check_all_routes.py
+Постоянный (свой компьютер или сервер): INTERVAL=180 python check_all_routes.py
+"""
+import html
+import json
+import os
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
@@ -94,12 +106,22 @@ def safe(function, *args):
 
 def send_telegram(lines: list[str]) -> None:
     def post(text):
-        requests.post(
-            f"https://api.telegram.org/bot{os.environ['TELEGRAM_BOT_TOKEN']}/sendMessage",
-            json={"chat_id": os.environ["TELEGRAM_CHAT_ID"], "text": text,
-                  "parse_mode": "HTML", "disable_web_page_preview": True},
-            timeout=20,
-        ).raise_for_status()
+        for attempt in range(1, 6):
+            try:
+                requests.post(
+                    f"https://api.telegram.org/bot{os.environ['TELEGRAM_BOT_TOKEN']}/sendMessage",
+                    json={"chat_id": os.environ["TELEGRAM_CHAT_ID"], "text": text,
+                          "parse_mode": "HTML", "disable_web_page_preview": True},
+                    timeout=20,
+                ).raise_for_status()
+                return
+            except requests.RequestException as e:
+                status = e.response.status_code if e.response is not None else None
+                # 4xx (кроме 429) — ошибка настройки, повтор не поможет
+                if attempt == 5 or (status and status < 500 and status != 429):
+                    raise
+                print(f"Telegram: попытка {attempt} не удалась, повторяю", flush=True)
+                time.sleep(5 * attempt)
 
     chunk = ""
     for line in lines:  # лимит Telegram 4096 символов

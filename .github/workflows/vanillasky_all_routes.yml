@@ -1,0 +1,64 @@
+name: Vanilla Sky All Routes (From Natakhtari)
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: vanillasky-natakhtari
+  cancel-in-progress: true
+
+jobs:
+  check-routes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt
+          playwright install --with-deps chromium
+
+      - name: Run checker
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          ORIGIN_CITY: "Natakhtari"
+          DESTINATIONS: "Mestia,Ambrolauri,Batumi,Kutaisi"
+          DAYS_AHEAD: "30"
+          PASSENGERS: "1"
+          SEND_ONLY_NEW: "true"
+        run: python vanillasky_bot.py
+
+      - name: Commit updated state
+        run: |
+          if [ -f vanillasky_seen.json ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add vanillasky_seen.json
+            if ! git diff --cached --quiet; then
+              git commit -m "Update vanillasky_seen.json"
+              git pull --rebase --autostash origin HEAD
+              git push
+            fi
+          fi
+
+      - name: Upload debug screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vanillasky-debug
+          path: debug_*.png
+          if-no-files-found: ignore

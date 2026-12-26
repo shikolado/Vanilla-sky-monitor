@@ -1,16 +1,4 @@
-"""Быстрая проверка билетов Vanilla Sky из Натахтари и обратно (без браузера).
-
-1. Берёт у сайта список дат с рейсами по каждому маршруту.
-2. Каждую дату подтверждает формой поиска на PASSENGERS взрослых.
-3. Пишет в Telegram только о НОВЫХ датах.
-Ничего не бронирует и не покупает.
-
-Разовый запуск:  python check_all_routes.py
-Постоянный (свой компьютер или сервер): INTERVAL=180 python check_all_routes.py
-"""
-import html
-import json
-import os
+os
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone

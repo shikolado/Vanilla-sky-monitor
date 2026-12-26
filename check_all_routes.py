@@ -33,6 +33,11 @@ ROUTES = [r for c in ("Mestia", "Ambrolauri", "Batumi")
           for r in (("Natakhtari", c), (c, "Natakhtari"))]
 NO_TICKETS = "no available tickets"
 
+# Поездка в Местию: пары «туда + обратно»
+OUT_DATES = [date(2027, 2, d).isoformat() for d in range(9, 14)]   # 9–13 февраля
+BACK_DATES = [date(2027, 2, d).isoformat() for d in range(15, 21)]  # 15–20 февраля
+NIGHTS = {4, 5}
+
 
 def fetch(session, path: str, **kwargs) -> requests.Response:
     method = "POST" if "data" in kwargs else "GET"
@@ -104,6 +109,18 @@ def safe(function, *args):
         return None, str(e)[:200]
 
 
+def trip_pairs(seats: dict) -> list[tuple[str, str]]:
+    """Пары дат, на которые есть места и туда, и обратно."""
+    return [
+        (out, back)
+        for out in OUT_DATES
+        for back in BACK_DATES
+        if f"Natakhtari|Mestia|{out}" in seats
+        and f"Mestia|Natakhtari|{back}" in seats
+        and (date.fromisoformat(back) - date.fromisoformat(out)).days in NIGHTS
+    ]
+
+
 def send_telegram(lines: list[str]) -> None:
     def post(text):
         for attempt in range(1, 6):
@@ -167,6 +184,18 @@ def run_once() -> None:
             lines.append(f"• <b>{origin} → {destination}</b> {date.fromisoformat(iso):%d.%m.%Y}: {html.escape(info)}")
         if not shown:
             lines.append("Мест не найдено.")
+        pairs = trip_pairs(seats)
+        if not ALWAYS_NOTIFY:
+            known = set(trip_pairs(state["seats"]))
+            pairs = [p for p in pairs if p not in known]
+        block = []
+        for out, back in pairs:
+            d_out, d_back = date.fromisoformat(out), date.fromisoformat(back)
+            block.append(f"✅ {d_out:%d.%m} → {d_back:%d.%m}, ночей: {(d_back - d_out).days}")
+        if block:
+            lines[1:1] = ["<b>Местия, есть туда и обратно:</b>", *block, ""]
+        elif ALWAYS_NOTIFY:
+            lines[1:1] = ["Местия: подходящих пар на февраль пока нет.", ""]
         lines.append(f"\nДат в календаре проверено: {len(jobs)}")
         if errors:
             lines.append(f"⚠️ Ошибок: {len(errors)}. Часть проверить не удалось.\n{html.escape(errors[0])}")

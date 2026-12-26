@@ -1,0 +1,53 @@
+name: Vanilla Sky All Routes
+
+on:
+  schedule:
+    # Запуск каждые 30 минут (время по UTC)
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  check-vanillasky:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt
+          playwright install --with-deps chromium
+
+      - name: Run Vanilla Sky checker
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          DAYS_AHEAD: "30"
+          SEND_ONLY_NEW: "true"
+        run: python vanillasky_bot.py
+
+      - name: Save seen state
+        run: |
+          if [ -f vanillasky_seen.json ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add vanillasky_seen.json
+            git diff --cached --quiet || (git commit -m "Update vanillasky_seen.json" && git push)
+          fi
+
+      - name: Upload debug screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vanillasky-debug
+          path: debug_*.png
+          if-no-files-found: ignore
